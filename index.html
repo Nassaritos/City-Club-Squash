@@ -161,21 +161,21 @@ function solve(P,Q,tries){
 {
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const LV=['Level 1','Level 2','Level 3'];
-const SRC=(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script:not([data-own]),link:not([data-own]),style:not([data-own])').forEach(e=>e.remove());d.removeAttribute('data-theme');return d})();
-let S=JSON.parse(document.getElementById('state').textContent);const savedV=S.v;
-try{const l=JSON.parse(localStorage.getItem('cc-squash')||'null'),o=JSON.parse(localStorage.getItem('sq-draw')||'null');
-  if(l&&l.v>S.v)S=l;
-  else if(o&&o.v>S.v){if(o.rtlFix!==1)Object.values(o.scores||{}).forEach(x=>x.reverse());['rounds','scores','ko','dates'].forEach(k=>{if(o[k])S[k]=o[k]});S.v=o.v}
-}catch(e){}
+let S=JSON.parse(document.getElementById('state').textContent);let savedV=S.v,saving=false,timer=null,pw='';
 S.ko=S.ko||{seeds:null,sc:{s1:['',''],s2:['',''],f:['','']}};S.scores=S.scores||{};S.dates=S.dates||[];
-let tab='sched',sel=null,art=null,admin=false,armed=null,locked=false;try{admin=sessionStorage.getItem('cc-admin')==='1';locked=sessionStorage.getItem('cc-locked')==='1'}catch(e){}
-const H=x=>{let h=0x811c9dc5;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,0x01000193)>>>0}return h.toString(16)};
+let tab='sched',sel=null,admin=false,armed=null;try{pw=sessionStorage.getItem('cc-pw')||'';admin=!!pw}catch(e){}
 const T=bo=>Math.ceil((+bo||3)/2),full=sc=>sc&&sc[0]!==''&&sc[1]!==''&&sc[0]!=null&&sc[1]!=null,
   valid=(sc,t)=>full(sc)&&Math.max(+sc[0],+sc[1])===t&&Math.min(+sc[0],+sc[1])<t,bad=(sc,t)=>full(sc)&&!valid(sc,t);
 const lvOf=id=>{const p=S.players.find(p=>p.id===id);return p?p.lvl:-1};
 const nm=id=>{const p=S.players.find(p=>p.id===id);return p?p.name:'TBD'};
-function touch(){S.v=Date.now();try{localStorage.setItem('cc-squash',JSON.stringify(S))}catch(e){}status()}
-function status(){const d=S.v>savedV;$('#status').textContent=art?(d?'Unsaved changes':'All changes saved'):(d?'Changes kept on this device only':'');$('#save').hidden=!(art&&admin)}
+function touch(){S.v=Date.now();status();clearTimeout(timer);timer=setTimeout(save,1200)}
+async function save(){if(!admin||saving||S.v<=savedV)return status();saving=true;const v=S.v;status();
+  try{const r=await fetch('/api/state',{method:'POST',headers:{'content-type':'application/json','x-admin-password':pw},body:JSON.stringify(S)});
+    if(r.status===401){admin=false;pw='';try{sessionStorage.removeItem('cc-pw')}catch(e){}setTabs();render();$('#status').textContent='Session expired. Unlock again to save.'}
+    else if(!r.ok)throw 0;else savedV=v}catch(e){$('#status').dataset.err='1'}
+  saving=false;status();if(S.v>savedV&&!$('#status').dataset.err)save()}
+async function load(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(d&&d.v&&d.v>S.v&&!(admin&&S.v>savedV)){S=d;S.ko=S.ko||{seeds:null,sc:{s1:['',''],s2:['',''],f:['','']}};S.scores=S.scores||{};S.dates=S.dates||[];savedV=S.v;render()}}catch(e){}}
+function status(){const st=$('#status'),d=S.v>savedV;st.textContent=!admin?'':saving?'Saving…':st.dataset.err&&d?'Could not save. Check your connection and tap Save.':d?'Unsaved changes':'All changes saved';$('#save').hidden=!admin}
 function stats(){
   const res={},met={},rep=new Set(),t=T(S.rules.bo);S.players.forEach(p=>res[p.id]={pl:0,w:0,l:0,gf:0,ga:0});
   S.rounds.forEach((r,ri)=>r.forEach(([a,b],mi)=>{const k=a<b?a+'|'+b:b+'|'+a;if(met[k])rep.add(ri+'-'+mi);met[k]=1;
@@ -241,9 +241,7 @@ $('#copy').addEventListener('click',()=>{const pd=S.rules.perDay;let t=`*${S.tit
     for(let k=0;k<pd&&f*pd+k<S.rounds.length;k++){const ri=f*pd+k;t+=`Round ${ri+1}\n`+S.rounds[ri].map(([a,b],mi)=>{const s=S.scores[ri+'-'+mi];return `• ${nm(a)} v ${nm(b)}${full(s)?`  (${s[0]}-${s[1]})`:''}`}).join('\n')+'\n'}}
   const box=$('#copybox');box.value=t;
   navigator.clipboard.writeText(t).then(()=>{$('#copy').textContent='Copied';box.hidden=true;setTimeout(()=>$('#copy').textContent='Copy fixtures',2000)}).catch(()=>{box.hidden=false;box.select()})});
-$('#save').addEventListener('click',async()=>{if(!art)return;const b=$('#save');b.disabled=true;b.textContent='Saving…';
-  try{const d=SRC.cloneNode(true);d.querySelector('#state').textContent=JSON.stringify(S).replace(/</g,'\\u003c');await art.publish('<!DOCTYPE html>\n'+d.outerHTML)}
-  catch(e){b.disabled=false;b.textContent='Save';$('#status').textContent=/not_granted|not_writer/.test(String(e&&(e.code||e.message||e)))?'View only':'Save failed. Please try again.'}});
+$('#save').addEventListener('click',()=>{delete $('#status').dataset.err;clearTimeout(timer);save()});
 function renderSetup(){
   const M=S.rules.fridays*S.rules.perDay,R=S.rules,c={};S.players.forEach(p=>c[p.id]=[0,0,0]);
   S.rounds.forEach(r=>r.forEach(([a,b])=>{if(c[a]&&lvOf(b)>=0)c[a][lvOf(b)]++;if(c[b]&&lvOf(a)>=0)c[b][lvOf(a)]++}));
@@ -275,12 +273,16 @@ $('#setup').addEventListener('click',e=>{const t=e.target.closest('button');if(!
   else if(t.id==='gen'){if(armed){clearTimeout(armed);armed=null;generate()}else{armed=setTimeout(()=>{armed=null;renderSetup()},4000);renderSetup()}}});
 const dlg=$('#dlg');
 $('#adm').addEventListener('click',()=>{if(admin){tab='setup';setTabs();render();return}dlg.hidden=false;$('#pw').value='';$('#pwerr').hidden=true;$('#pw').focus()});
-const hideSetup=(()=>{admin=false;locked=true;sel=null;try{sessionStorage.removeItem('cc-admin');sessionStorage.setItem('cc-locked','1')}catch(e){}if(tab==='setup')tab='sched';setTabs();render()});
+const hideSetup=(async()=>{clearTimeout(timer);await save();admin=false;pw='';sel=null;try{sessionStorage.removeItem('cc-pw')}catch(e){}if(tab==='setup')tab='sched';setTabs();render()});
 $('#pwno').addEventListener('click',()=>dlg.hidden=true);
-$('#pwf').addEventListener('submit',e=>{e.preventDefault();if(H($('#pw').value)==='9fb5fa92'){admin=true;locked=false;try{sessionStorage.setItem('cc-admin','1');sessionStorage.removeItem('cc-locked')}catch(x){}dlg.hidden=true;tab='setup';setTabs();render()}else{$('#pwerr').hidden=false}});
+$('#pwf').addEventListener('submit',async e=>{e.preventDefault();const p=$('#pw').value,err=$('#pwerr');err.hidden=true;
+  try{const r=await fetch('/api/login',{method:'POST',headers:{'x-admin-password':p}});
+    if(r.ok){pw=p;admin=true;try{sessionStorage.setItem('cc-pw',p)}catch(x){}dlg.hidden=true;await load();tab='setup';setTabs();render()}
+    else{err.textContent=r.status===401?'Incorrect password':'Saving is not set up on the server yet';err.hidden=false}}
+  catch(x){err.textContent='No connection';err.hidden=false}});
 dlg.addEventListener('keydown',e=>{if(e.key==='Escape')dlg.hidden=true});
 setTabs();render();
-(async()=>{try{if(window.claude&&claude.use){art=await claude.use('artifact');const u=await claude.use('user');if(u&&!admin&&!locked&&((await u.canEdit())||(await u.isOwner()))){admin=true;render()}}}catch(e){}status()})();
+load();setInterval(()=>{if(!admin&&!document.hidden)load()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!admin)load()});
 }
 </script>
 </body>
