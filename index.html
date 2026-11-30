@@ -278,7 +278,7 @@ $('#pwno').addEventListener('click',()=>dlg.hidden=true);
 $('#pwf').addEventListener('submit',async e=>{e.preventDefault();const p=$('#pw').value,err=$('#pwerr');err.hidden=true;
   try{const r=await fetch('/api/login',{method:'POST',headers:{'x-admin-password':p}});
     if(r.ok){pw=p;admin=true;try{sessionStorage.setItem('cc-pw',p)}catch(x){}dlg.hidden=true;await load();tab='setup';setTabs();render()}
-    else{err.textContent=r.status===401?'Incorrect password':'Saving is not set up on the server yet';err.hidden=false}}
+    else{err.textContent=r.status===401?'Incorrect password':'Server not ready ('+r.status+'). Open /api/health for details.';err.hidden=false}}
   catch(x){err.textContent='No connection';err.hidden=false}});
 dlg.addEventListener('keydown',e=>{if(e.key==='Escape')dlg.hidden=true});
 setTabs();render();
